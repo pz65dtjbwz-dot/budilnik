@@ -37,6 +37,7 @@ import android.os.Vibrator
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
@@ -101,6 +102,18 @@ object Store {
     fun checkOn(c: Context): Boolean = sp(c).getBoolean("check", true)
     fun setCheck(c: Context, v: Boolean) { sp(c).edit().putBoolean("check", v).apply() }
 
+    fun dark(c: Context): Boolean = sp(c).getBoolean("dark", true)
+    fun setDark(c: Context, v: Boolean) { sp(c).edit().putBoolean("dark", v).apply() }
+
+    fun accent(c: Context): Int = sp(c).getInt("accent", 0)
+    fun setAccent(c: Context, v: Int) { sp(c).edit().putInt("accent", v).apply() }
+
+    fun level(c: Context): Int = sp(c).getInt("level", 0)
+    fun setLevel(c: Context, v: Int) { sp(c).edit().putInt("level", v).apply() }
+
+    fun count(c: Context): Int = sp(c).getInt("count", 3)
+    fun setCount(c: Context, v: Int) { sp(c).edit().putInt("count", v).apply() }
+
     fun soundMode(c: Context): Int = sp(c).getInt("sound", 0)
     fun setSoundMode(c: Context, v: Int) { sp(c).edit().putInt("sound", v).apply() }
 
@@ -109,6 +122,25 @@ object Store {
 
     fun skips(c: Context): Set<String> = sp(c).getStringSet("skips", emptySet()) ?: emptySet()
     fun setSkips(c: Context, s: Set<String>) { sp(c).edit().putStringSet("skips", HashSet(s)).apply() }
+}
+
+// ---------------- Оформление ----------------
+object Theme {
+    val ACCENTS = listOf(
+        "Синий" to "#3B82F6",
+        "Фиолетовый" to "#8B5CF6",
+        "Зелёный" to "#16A34A",
+        "Оранжевый" to "#EA580C",
+        "Розовый" to "#DB2777"
+    )
+
+    fun bg(c: Context): String = if (Store.dark(c)) "#0B1220" else "#F1F5F9"
+    fun card(c: Context): String = if (Store.dark(c)) "#16213A" else "#FFFFFF"
+    fun chip(c: Context): String = if (Store.dark(c)) "#22304F" else "#E8EEF9"
+    fun line(c: Context): String = if (Store.dark(c)) "#2A3A5C" else "#E2E8F0"
+    fun text(c: Context): String = if (Store.dark(c)) "#F1F5F9" else "#0F172A"
+    fun muted(c: Context): String = if (Store.dark(c)) "#94A3B8" else "#64748B"
+    fun accent(c: Context): String = ACCENTS[Store.accent(c).coerceIn(0, ACCENTS.size - 1)].second
 }
 
 // ---------------- Планировщик ----------------
@@ -476,7 +508,7 @@ class AlarmActivity : Activity() {
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
         )
         kind = intent.getStringExtra("kind") ?: "alarm"
-        need = if (kind == "check") 1 else 3
+        need = if (kind == "check") 1 else Store.count(this)
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -504,7 +536,7 @@ class AlarmActivity : Activity() {
             setTextColor(Color.parseColor("#FBBF24"))
         })
         msg = label(
-            if (kind == "check") "Реши 1 пример, чтобы выключить" else "Реши $need примера, чтобы выключить",
+            if (kind == "check") "Реши 1 пример, чтобы выключить" else "Реши примеров: $need — и будильник замолчит",
             18f, "#CBD5E1"
         )
         col.addView(msg)
@@ -518,6 +550,11 @@ class AlarmActivity : Activity() {
             textSize = 32f
             gravity = Gravity.CENTER
             hint = "ответ"
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1E293B"))
+                cornerRadius = dp(16).toFloat()
+            }
             setTextColor(Color.WHITE)
             setHintTextColor(Color.parseColor("#64748B"))
             imeOptions = EditorInfo.IME_ACTION_DONE
@@ -531,6 +568,14 @@ class AlarmActivity : Activity() {
         val ok = Button(this).apply {
             text = "Проверить"
             textSize = 20f
+            transformationMethod = null
+            setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(Theme.accent(this@AlarmActivity)))
+                cornerRadius = dp(18).toFloat()
+            }
             setOnClickListener { checkAnswer() }
         }
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -548,22 +593,24 @@ class AlarmActivity : Activity() {
 
     private fun newProblem() {
         val q: String
-        when (rnd.nextInt(3)) {
+        val lvl = Store.level(this) // 0 = очень лёгкие, 1 = лёгкие, 2 = средние
+        val taskType = if (lvl == 0) rnd.nextInt(2) else rnd.nextInt(3)
+        when (taskType) {
             0 -> {
-                val a = 10 + rnd.nextInt(31)
-                val b = 3 + rnd.nextInt(17)
+                val a = if (lvl == 0) 2 + rnd.nextInt(8) else if (lvl == 1) 5 + rnd.nextInt(21) else 10 + rnd.nextInt(31)
+                val b = if (lvl == 0) 2 + rnd.nextInt(8) else if (lvl == 1) 3 + rnd.nextInt(13) else 3 + rnd.nextInt(17)
                 q = "$a + $b"
                 answer = a + b
             }
             1 -> {
-                val a = 20 + rnd.nextInt(41)
-                val b = 3 + rnd.nextInt(17)
+                val a = if (lvl == 0) 10 + rnd.nextInt(10) else if (lvl == 1) 15 + rnd.nextInt(26) else 20 + rnd.nextInt(41)
+                val b = if (lvl == 0) 2 + rnd.nextInt(8) else if (lvl == 1) 3 + rnd.nextInt(13) else 3 + rnd.nextInt(17)
                 q = "$a − $b"
                 answer = a - b
             }
             else -> {
                 val a = 2 + rnd.nextInt(8)
-                val b = 2 + rnd.nextInt(4)
+                val b = if (lvl == 1) 2 + rnd.nextInt(3) else 2 + rnd.nextInt(4)
                 q = "$a × $b"
                 answer = a * b
             }
@@ -581,10 +628,12 @@ class AlarmActivity : Activity() {
                 dismissAlarm()
             } else {
                 msg.text = "Верно! Ещё ${need - done}"
+                msg.setTextColor(Color.parseColor("#4ADE80"))
                 newProblem()
             }
         } else {
             msg.text = "Неверно, попробуй ещё"
+            msg.setTextColor(Color.parseColor("#F87171"))
             newProblem()
         }
     }
@@ -609,14 +658,14 @@ class AlarmActivity : Activity() {
 // ---------------- Главный экран ----------------
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
+    private lateinit var sv: ScrollView
     private val ui = Handler(Looper.getMainLooper())
     private val match = ViewGroup.LayoutParams.MATCH_PARENT
     private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        val sv = ScrollView(this)
-        sv.setBackgroundColor(Color.parseColor("#F1F5F9"))
+        sv = ScrollView(this)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(40), dp(16), dp(32))
@@ -638,11 +687,21 @@ class MainActivity : Activity() {
     }
 
     // ---- мелкие помощники для интерфейса ----
-    private fun tv(t: String, size: Float = 15f, bold: Boolean = false, color: String = "#1E293B"): TextView =
+    // Старые цвета текста заменяются на цвета выбранной темы
+    private fun themed(c: String?): Int = Color.parseColor(
+        when (c) {
+            null, "#1E293B", "#0F172A" -> Theme.text(this)
+            "#64748B", "#475569" -> Theme.muted(this)
+            "#2563EB" -> Theme.accent(this)
+            else -> c ?: Theme.text(this)
+        }
+    )
+
+    private fun tv(t: String, size: Float = 15f, bold: Boolean = false, color: String? = null): TextView =
         TextView(this).apply {
             text = t
             textSize = size
-            setTextColor(Color.parseColor(color))
+            setTextColor(themed(color))
             if (bold) setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(3), 0, dp(3))
         }
@@ -651,8 +710,9 @@ class MainActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(14), dp(16), dp(14))
         background = GradientDrawable().apply {
-            setColor(Color.WHITE)
-            cornerRadius = dp(16).toFloat()
+            setColor(Color.parseColor(Theme.card(this@MainActivity)))
+            setStroke(dp(1), Color.parseColor(Theme.line(this@MainActivity)))
+            cornerRadius = dp(20).toFloat()
         }
         val lp = LinearLayout.LayoutParams(match, wrap)
         lp.topMargin = dp(12)
@@ -662,6 +722,14 @@ class MainActivity : Activity() {
     private fun btn(label: String, onClick: () -> Unit): Button = Button(this).apply {
         text = label
         transformationMethod = null
+        textSize = 15f
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        setTextColor(Color.parseColor(Theme.text(this@MainActivity)))
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        background = GradientDrawable().apply {
+            setColor(Color.parseColor(Theme.chip(this@MainActivity)))
+            cornerRadius = dp(14).toFloat()
+        }
         setOnClickListener { onClick() }
         val lp = LinearLayout.LayoutParams(match, wrap)
         lp.topMargin = dp(6)
@@ -677,6 +745,8 @@ class MainActivity : Activity() {
 
     // ---- главный экран ----
     private fun render() {
+        sv.setBackgroundColor(Color.parseColor(Theme.bg(this)))
+        applyBars()
         root.removeAllViews()
         root.addView(tv("⏰ Будильник для школы", 26f, true, "#0F172A"))
 
@@ -684,22 +754,28 @@ class MainActivity : Activity() {
         val slots = Sched.slots(this)
         val next = slots.firstOrNull { !it.skipped && it.wakeAt > now }
 
-        val st = card()
+        val st = card().apply {
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(Theme.accent(this@MainActivity)))
+                cornerRadius = dp(24).toFloat()
+            }
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+        }
         if (next == null) {
-            st.addView(tv("Нет ближайших будильников. Включи учебные дни ниже 👇", 16f))
+            st.addView(tv("Нет ближайших будильников. Включи учебные дни ниже 👇", 16f, false, "#FFFFFF"))
         } else {
-            st.addView(tv("Следующий подъём", 14f, false, "#64748B"))
-            st.addView(tv(dateText(next.date) + " в " + clock(next.wakeAt), 30f, true, "#0F172A"))
+            st.addView(tv("Следующий подъём", 14f, false, "#E2E8F0"))
+            st.addView(tv(dateText(next.date) + " в " + clock(next.wakeAt), 36f, true, "#FFFFFF"))
             st.addView(
                 tv(
                     "😴 Ложись спать в ${clock(Sched.bedAt(this, next))} — это ${dur(Store.sleepMin(this))} сна. Напомню за 15 минут.",
-                    14f
+                    14f, false, "#F1F5F9"
                 )
             )
         }
         val skipped = slots.filter { it.skipped && it.wakeAt > now }
         if (skipped.isNotEmpty()) {
-            st.addView(tv("🚫 Пропущено: " + skipped.joinToString(", ") { dateText(it.date) }, 14f, false, "#B45309"))
+            st.addView(tv("🚫 Пропущено: " + skipped.joinToString(", ") { dateText(it.date) }, 14f, false, "#FEF3C7"))
         }
         root.addView(st)
 
@@ -730,6 +806,30 @@ class MainActivity : Activity() {
                 render()
             }
         })
+        set.addView(btn("🌗 Тема: ${if (Store.dark(this)) "тёмная" else "светлая"}") {
+            Store.setDark(this, !Store.dark(this))
+            render()
+        })
+        set.addView(btn("🎨 Цвет: ${Theme.ACCENTS[Store.accent(this).coerceIn(0, Theme.ACCENTS.size - 1)].first}") {
+            pick("Цвет приложения", Theme.ACCENTS.map { it.first }) {
+                Store.setAccent(this, it)
+                render()
+            }
+        })
+        val lvlNames = listOf("Очень лёгкие (до 20)", "Лёгкие", "Средние")
+        set.addView(btn("🧮 Сложность примеров: ${lvlNames[Store.level(this).coerceIn(0, 2)]}") {
+            pick("Сложность примеров", lvlNames) {
+                Store.setLevel(this, it)
+                render()
+            }
+        })
+        set.addView(btn("🔢 Сколько примеров решать: ${Store.count(this)}") {
+            val opts = listOf(1, 2, 3, 4, 5)
+            pick("Сколько примеров решать?", opts.map { "$it" }) {
+                Store.setCount(this, opts[it])
+                render()
+            }
+        })
         val modeText = if (Store.soundMode(this) == 0) "📢 Сирена (самая громкая)" else "🎵 Мелодия из телефона"
         set.addView(btn("Звук: $modeText") {
             pick("Звук будильника", listOf("📢 Сирена (громче всего, рекомендую)", "🎵 Мелодия из телефона…")) {
@@ -743,6 +843,7 @@ class MainActivity : Activity() {
         })
         val sw = Switch(this).apply {
             text = "Проверка «ты встал?» через 10 минут"
+            setTextColor(Color.parseColor(Theme.text(this@MainActivity)))
             isChecked = Store.checkOn(this@MainActivity)
             setOnCheckedChangeListener { _, v -> Store.setCheck(this@MainActivity, v) }
         }
@@ -758,6 +859,7 @@ class MainActivity : Activity() {
             val daySwitch = Switch(this).apply {
                 text = DAYS[d]
                 textSize = 18f
+                setTextColor(Color.parseColor(Theme.text(this@MainActivity)))
                 isChecked = on
                 setOnCheckedChangeListener { _, v ->
                     Store.setDayOn(this@MainActivity, d, v)
@@ -809,6 +911,15 @@ class MainActivity : Activity() {
             )
         )
         root.addView(x)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyBars() {
+        val bar = Color.parseColor(Theme.bg(this))
+        window.statusBarColor = bar
+        window.navigationBarColor = bar
+        window.decorView.systemUiVisibility =
+            if (Store.dark(this)) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
     }
 
     // ---- открытие системных настроек ----
